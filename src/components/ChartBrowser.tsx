@@ -2,13 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { chartIntervals } from '../chartIntervals';
 import { listInstruments, type Instrument } from '../marketData';
 import { loadMarketChart, loadOlderMarketChart, matchingChartInstruments, normalizeChartQuery } from '../marketChart';
-import type { BacktestInterval, ChartData } from '../types';
+import type { ChartData, ChartInterval } from '../types';
 import { ChartModal } from './ChartModal';
 
 const queryKey = 'zetaauto.web.marketChart.query';
 const intervalKey = 'zetaauto.web.marketChart.interval';
 function savedQuery(): string { try { return normalizeChartQuery(localStorage.getItem(queryKey) ?? ''); } catch { return ''; } }
-function savedInterval(): BacktestInterval { try { const saved = localStorage.getItem(intervalKey); return chartIntervals.includes(saved as BacktestInterval) ? saved as BacktestInterval : '1h'; } catch { return '1h'; } }
+function savedInterval(): ChartInterval { try { const saved = localStorage.getItem(intervalKey); return chartIntervals.find(interval => interval === saved) ?? '1h'; } catch { return '1h'; } }
 function remember(key: string, value: string): void { try { localStorage.setItem(key, value); } catch { /* Optional preference. */ } }
 function isEditableElement(element: Element | null): element is HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement {
   return element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement;
@@ -79,7 +79,7 @@ export function ChartBrowser() {
       return false;
     } finally { if (id === request.current) { pageBusy.current = false; setLoadingPage(false); } }
   };
-  const changeInterval = async (interval: BacktestInterval, focusAt: number): Promise<number | null> => {
+  const changeInterval = async (interval: ChartInterval, focusAt: number): Promise<number | null> => {
     if (!selectedRef.current || pageBusy.current) return null;
     pageBusy.current = true; setLoadingPage(true); setHistoryError(null);
     const id = request.current; const abort = new AbortController(); controller.current = abort;

@@ -25,6 +25,7 @@ export interface AtrEnvelopeParameters {
   multiplier: number;
 }
 export type BacktestInterval = '15m' | '1h' | '4h' | '1d';
+export type ChartInterval = '3m' | BacktestInterval;
 export type EnvelopeStatisticsInterval = BacktestInterval | 'ALL';
 export interface EnvelopeStatisticsRange {
   start: string;
@@ -40,7 +41,7 @@ export interface EnvelopeResultOptions {
   minProfitRatioPercent: string;
   sort: 'returnPercent' | 'winRatePercent';
 }
-export type CandleInterval = BacktestInterval | '1m';
+export type CandleInterval = ChartInterval | '1m';
 export type BacktestMode = 'SINGLE' | 'ALL';
 export type BacktestSide = 'BOTH' | 'LONG' | 'SHORT';
 
@@ -210,7 +211,7 @@ export interface PriceLine {
 
 export interface ChartData {
   symbol: string;
-  interval: BacktestInterval;
+  interval: ChartInterval;
   side: 'LONG' | 'SHORT' | null;
   referenceAt: string;
   referenceIndex: number | null;
@@ -219,16 +220,16 @@ export interface ChartData {
   markers: ChartMarker[];
   executions?: ChartMarker[];
   priceLines: PriceLine[];
-  sourceInterval?: BacktestInterval;
+  sourceInterval?: ChartInterval;
   sourceWaves?: Wave[];
   envelope?: {
-    interval: BacktestInterval;
+    interval: ChartInterval;
     period: number;
     deviationPercent: number;
     bands: { openTime: number; center: number; upper: number; lower: number }[];
   };
   envelope2?: {
-    interval: BacktestInterval;
+    interval: ChartInterval;
     period: number;
     deviationPercent: number;
     bands: { openTime: number; center: number; upper: number; lower: number }[];

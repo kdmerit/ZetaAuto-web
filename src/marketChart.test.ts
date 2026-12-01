@@ -3,10 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { intervalSeconds } from './api';
 import { cacheCandles, openCacheDatabase } from './database';
 import { loadMarketChart, loadOlderMarketChart, marketChartWindow, matchingChartInstruments, NoMarketCandlesError, normalizeChartQuery } from './marketChart';
-import type { BacktestInterval, Candle } from './types';
+import type { ChartInterval, Candle } from './types';
 
 const now = Date.UTC(2026, 10, 2, 12, 45) / 1000;
-function rows(interval: BacktestInterval, from: number, end: number): Candle[] {
+function rows(interval: ChartInterval, from: number, end: number): Candle[] {
   const seconds = intervalSeconds(interval);
   return Array.from({ length: (end - from) / seconds }, (_, i) => ({ openTime: from + i * seconds, closeTime: from + (i + 1) * seconds, open: 100, high: 102, low: 99, close: 100, volume: 500 }));
 }
@@ -33,7 +33,7 @@ describe('standalone USDT charts and cache-only prefix search', () => {
     expect(matchingChartInstruments(instruments, 'bt').map(row => row.symbol)).toEqual(['BTCUSDT']);
     expect(matchingChartInstruments(instruments, '')).toEqual([]); expect(matchingChartInstruments(instruments, 'ZZ')).toEqual([]); expect(fetch).not.toHaveBeenCalled();
   });
-  it.each(['15m', '1h', '4h', '1d'] as const)('loads 300 %s candles from a 1000-bar buffer, including the live bar and ATR14', async interval => {
+  it.each([['3m', '3'], ['15m', '15'], ['1h', '60'], ['4h', '240'], ['1d', 'D']] as const)('loads 300 %s candles from a 1000-bar buffer, including the live bar and ATR14', async (interval, bybitInterval) => {
     const { end } = marketChartWindow(interval);
     const step = intervalSeconds(interval);
     const start = end - 1000 * step;
@@ -43,7 +43,7 @@ describe('standalone USDT charts and cache-only prefix search', () => {
     data.at(-1)!.high = 116;
     const instrument = { symbol: 'BTCUSDT', launchAt: 0 };
     await cacheCandles(instrument.symbol, interval, data);
-    const fetcher = vi.fn(async () => apiResponse(data));
+    const fetcher = vi.fn(async (_input: URL) => apiResponse(data));
     vi.stubGlobal('fetch', fetcher);
     const chart = await loadMarketChart(instrument, interval);
     expect(chart.candles).toHaveLength(300);
@@ -59,6 +59,7 @@ describe('standalone USDT charts and cache-only prefix search', () => {
     });
     expect(await loadMarketChart(instrument, interval)).toEqual(chart);
     expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(new URL(String(fetcher.mock.calls[0]?.[0])).searchParams.get('interval')).toBe(bybitInterval);
   });
   it('fills an incomplete buffer in one public 1000-bar request without Authorization', async () => {
     const { end } = marketChartWindow('1h');

@@ -2,7 +2,7 @@
 import { intervalSeconds } from './api';
 import { cacheCandles, readCandlePages, readValue, writeValue } from './database';
 import { lowerTimeframePriceMismatch } from './intrabar';
-import type { BacktestInterval, CandleInterval, BacktestSettings, Candle } from './types';
+import type { BacktestInterval, CandleInterval, BacktestSettings, Candle, ChartInterval } from './types';
 
 export interface Instrument { symbol: string; launchAt: number }
 export interface EligibleInstrument extends Instrument { LONG: boolean; SHORT: boolean }
@@ -18,7 +18,7 @@ export function isMissingCandleError(error: unknown): boolean {
 interface PublicSnapshot<T> { expiresAt: number; data: T }
 interface ListingPrefix { emptyUntil: number; firstAt?: number }
 interface BybitEnvelope<T> { retCode: number; result: T }
-const intervals = { '1m': '1', '15m': '15', '1h': '60', '4h': '240', '1d': 'D' };
+const intervals = { '1m': '1', '3m': '3', '15m': '15', '1h': '60', '4h': '240', '1d': 'D' };
 let nextRequestAt = 0;
 
 export async function delay(ms: number, signal?: AbortSignal): Promise<void> {
@@ -172,7 +172,7 @@ async function download(symbol: string, interval: CandleInterval, start: number,
 /** Fill one chart buffer with up to 1,000 bars, optionally including the live bar. */
 export async function readChartCandleBatch(
   instrument: Instrument,
-  interval: BacktestInterval,
+  interval: ChartInterval,
   end: number,
   signal?: AbortSignal,
   includeForming = false,
@@ -194,9 +194,9 @@ export async function readChartCandleBatch(
 }
 
 /** Rebuild one missing parent bar from a complete lower-timeframe response. */
-async function recoverFromLowerTimeframe(symbol: string, interval: CandleInterval, openTime: number, signal?: AbortSignal): Promise<{ parent: Candle; lower: Candle[] } | null> {
-  const sourceInterval: CandleInterval | null = interval === '1m' ? null : interval === '15m' ? '1m' : '15m';
-  if (!sourceInterval) return null;
+async function recoverFromLowerTimeframe(symbol: string, interval: CandleInterval, openTime: number, signal?: AbortSignal): Promise<{ parent: Candle; lower: Candle[]; sourceInterval: CandleInterval } | null> {
+  if (interval === '1m') return null;
+  const sourceInterval = interval === '3m' || interval === '15m' ? '1m' : '15m';
   const parentSeconds = intervalSeconds(interval);
   const sourceSeconds = intervalSeconds(sourceInterval);
   if (parentSeconds % sourceSeconds !== 0) return null;
@@ -207,6 +207,7 @@ async function recoverFromLowerTimeframe(symbol: string, interval: CandleInterva
   const last = lower.at(-1)!;
   return {
     lower,
+    sourceInterval,
     parent: {
       openTime,
       closeTime: openTime + parentSeconds,
@@ -306,8 +307,7 @@ export async function ensureCandles(instrument: Instrument, interval: CandleInte
     if (!byTime.has(cursor)) {
       const recovered = await recoverFromLowerTimeframe(instrument.symbol, interval, cursor, signal);
       if (recovered) {
-        const lowerInterval: CandleInterval = interval === '15m' ? '1m' : '15m';
-        await cacheCandles(instrument.symbol, lowerInterval, recovered.lower);
+        await cacheCandles(instrument.symbol, recovered.sourceInterval, recovered.lower);
         await cacheCandles(instrument.symbol, interval, [recovered.parent]);
         byTime.set(cursor, recovered.parent);
       }

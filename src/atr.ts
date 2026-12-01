@@ -1,5 +1,5 @@
 import { intervalSeconds } from './api';
-import type { BacktestInterval, Candle } from './types';
+import type { ChartInterval, Candle } from './types';
 
 export const atrWindowSeconds = 20 * 86400;
 export function trueRange(candle: Candle, previousClose?: number): number {
@@ -22,7 +22,7 @@ export function chartAtr14(candles: Candle[]) {
 }
 
 /** Calendar-day SMA of TR, not Wilder ATR20 and not twenty intraday bars. */
-export function calendarAtr(candles: Candle[], interval: BacktestInterval, includeCurrent = false) {
+export function calendarAtr(candles: Candle[], interval: ChartInterval, includeCurrent = false) {
   const ranges = candles.map((candle, index) => trueRange(candle, candles[index - 1]?.close));
   const expected = atrWindowSeconds / intervalSeconds(interval);
   let left = 0; let sum = 0;

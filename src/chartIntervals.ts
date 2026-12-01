@@ -3,11 +3,11 @@ import { enrichCandles, intervalSeconds } from './api';
 import { chartTimestamp, tradeChartFills } from './chartData';
 import { ensureCandles, listInstruments } from './marketData';
 import { refreshEnvelopeOverlay } from './envelopeChart';
-import { atrWindowSeconds } from './atr';
+import { chartAtrPeriod } from './atr';
 import { enrichMarketCandles } from './marketIndicators';
-import type { BacktestInterval, BacktestTrade, ChartData, ChartMarker, Wave } from './types';
+import type { BacktestTrade, ChartData, ChartInterval, ChartMarker, Wave } from './types';
 
-export const chartIntervals: BacktestInterval[] = ['15m', '1h', '4h', '1d'];
+export const chartIntervals: readonly ChartInterval[] = ['3m', '15m', '1h', '4h', '1d'];
 
 function chartEvents(chart: ChartData): ChartMarker[] {
   const events = new Map((chart.executions ?? []).map(event => [event.id, event]));
@@ -41,7 +41,7 @@ export function withChartExecutionTimes(chart: ChartData, trade: BacktestTrade):
 }
 
 /** A close at the boundary belongs to the candle that just finished. */
-export function markerAtInterval(event: ChartMarker, interval: BacktestInterval, sourceInterval: BacktestInterval): number {
+export function markerAtInterval(event: ChartMarker, interval: ChartInterval, sourceInterval: ChartInterval): number {
   const original = event.sourceOpenTime ?? event.openTime;
   if (interval === sourceInterval) return Math.floor(original / intervalSeconds(interval)) * intervalSeconds(interval);
   const at = event.executedAt ?? original;
@@ -62,7 +62,7 @@ function visibleWaves(waves: Wave[], candles: ChartData['candles']): Wave[] {
 
 export async function chartAtInterval(
   source: ChartData,
-  interval: BacktestInterval,
+  interval: ChartInterval,
   options: { focusAt?: number; beforeAt?: number } = {},
 ): Promise<ChartData> {
   const seconds = intervalSeconds(interval);
@@ -79,8 +79,8 @@ export async function chartAtInterval(
   const start = end - 300 * seconds;
   const instrument = (await listInstruments(source.symbol))[0] ?? { symbol: source.symbol, launchAt: 0 };
   const hasAtr = source.candles.some(candle => candle.marketMetrics !== undefined);
-  const rows = await ensureCandles(instrument, interval, start - (hasAtr ? Math.max(atrWindowSeconds + seconds, 200 * seconds) : 200 * seconds), end);
-  const candles = (hasAtr ? enrichMarketCandles(rows, interval) : enrichCandles(rows)).filter(candle => candle.openTime >= start);
+  const rows = await ensureCandles(instrument, interval, start - 200 * seconds, end);
+  const candles = (hasAtr ? enrichMarketCandles(rows, interval, chartAtrPeriod) : enrichCandles(rows)).filter(candle => candle.openTime >= start);
   if (!candles.length) throw new Error('선택한 주기의 차트에 표시할 완성봉이 없습니다.');
   const indices = new Map(candles.map((candle, index) => [candle.openTime, index]));
   const executions = events.map(event => ({ ...event, candleIndex: indices.get(event.openTime) ?? -1 }));

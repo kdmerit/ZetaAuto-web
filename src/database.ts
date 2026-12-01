@@ -121,7 +121,7 @@ export async function lease(owner: string, release = false): Promise<boolean> {
 }
 
 function seconds(interval: string): number {
-  return interval === '1m' ? 60 : interval === '15m' ? 900 : interval === '1h' ? 3600 : interval === '4h' ? 14_400 : 86_400;
+  return interval === '3m' ? 180 : interval === '1m' ? 60 : interval === '15m' ? 900 : interval === '1h' ? 3600 : interval === '4h' ? 14_400 : 86_400;
 }
 
 export async function readCandlePages(symbol: string, interval: string, start: number, end: number): Promise<Candle[]> {

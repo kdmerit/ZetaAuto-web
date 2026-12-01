@@ -1,7 +1,7 @@
 import { enrichCandles, intervalSeconds } from './api';
 import { calendarAtr, chartAtr14, chartAtrPeriod, trueRange } from './atr';
 export { trueRange } from './atr';
-import type { AtrEnvelopeInputs, AtrEnvelopeParameters, BacktestInterval, Candle, ChartData, EnrichedCandle, EnvelopeBand } from './types';
+import type { AtrEnvelopeInputs, AtrEnvelopeParameters, BacktestInterval, Candle, ChartData, ChartInterval, EnrichedCandle, EnvelopeBand } from './types';
 
 export interface MarketIndicatorSettings extends AtrEnvelopeInputs {
   smaPeriod: string;
@@ -111,7 +111,7 @@ export function saveMarketIndicators(settings: MarketIndicatorSettings): void {
 /** Average same-resolution volumes in [t - 120 days, t); never include the selected candle. */
 export function enrichMarketCandles(
   rows: Candle[],
-  interval: BacktestInterval,
+  interval: ChartInterval,
   atrPeriod?: typeof chartAtrPeriod,
 ): EnrichedCandle[] {
   let left = 0; let volume = 0;

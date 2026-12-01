@@ -3,7 +3,7 @@ import { chartAtrPeriod } from './atr';
 import { maintainCache } from './database';
 import { readChartCandleBatch, type Instrument } from './marketData';
 import { enrichMarketCandles } from './marketIndicators';
-import type { BacktestInterval, ChartData } from './types';
+import type { ChartData, ChartInterval } from './types';
 
 const pageSize = 300;
 
@@ -14,7 +14,7 @@ export function matchingChartInstruments(rows: Instrument[], query: string): Ins
   return prefix ? rows.filter(row => row.symbol.endsWith('USDT') && row.symbol.startsWith(prefix)) : [];
 }
 
-export function marketChartWindow(interval: BacktestInterval, options: { focusAt?: number; now?: number } = {}) {
+export function marketChartWindow(interval: ChartInterval, options: { focusAt?: number; now?: number } = {}) {
   const seconds = intervalSeconds(interval);
   const currentStart = Math.floor((options.now ?? Date.now() / 1000) / seconds) * seconds;
   const latestEnd = currentStart + seconds;
@@ -23,7 +23,7 @@ export function marketChartWindow(interval: BacktestInterval, options: { focusAt
   return { end, focus, includesCurrent: end > currentStart };
 }
 
-export async function loadMarketChart(instrument: Instrument, interval: BacktestInterval, options: { focusAt?: number; signal?: AbortSignal } = {}): Promise<ChartData> {
+export async function loadMarketChart(instrument: Instrument, interval: ChartInterval, options: { focusAt?: number; signal?: AbortSignal } = {}): Promise<ChartData> {
   options.signal?.throwIfAborted();
   await maintainCache();
   const window = marketChartWindow(interval, options);

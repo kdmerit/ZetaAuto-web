@@ -12,7 +12,7 @@ import {
   saveSettings,
   type BacktestHistoryEntry,
 } from '../storage';
-import type { BacktestInterval, BacktestResult, BacktestSettings, BacktestTrade, ChartData, Strategy } from '../types';
+import type { BacktestResult, BacktestSettings, BacktestTrade, ChartData, ChartInterval, Strategy } from '../types';
 import { chartTimestamp, mergeChartPages } from '../chartData';
 import { chartAtInterval, withChartExecutionTimes } from '../chartIntervals';
 import { currentMaDisparitySettings, maDisparityRules, maDisparitySummary } from '../maDisparity';
@@ -400,7 +400,7 @@ export function StrategyBacktest({ context: _context, strategy: _strategy }: Str
     }
   };
 
-  const changeChartInterval = async (interval: BacktestInterval, focusAt: number): Promise<number | null> => {
+  const changeChartInterval = async (interval: ChartInterval, focusAt: number): Promise<number | null> => {
     if (!chart || olderRequestRef.current) return null;
     const requestId = ++chartRequestRef.current;
     olderRequestRef.current = true;

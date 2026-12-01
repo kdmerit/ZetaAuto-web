@@ -6,14 +6,14 @@ import { chartMaStorageKey, loadChartMas, saveChartMas } from '../storage';
 import { enrichMarketCandles, loadMarketIndicators, marketIndicatorStorageKey, saveMarketIndicators, withMarketIndicators } from '../marketIndicators';
 import { chartAtrPeriod } from '../atr';
 import { MarketIndicatorControls } from './MarketIndicatorControls';
-import type { BacktestInterval, ChartData, ChartMarker, EnrichedCandle, PriceLine } from '../types';
+import type { ChartData, ChartInterval, ChartMarker, EnrichedCandle, PriceLine } from '../types';
 
 interface ChartModalProps {
   chart: ChartData;
   onClose: () => void;
   onLoadOlder?: () => Promise<boolean>;
   onFocusCandle?: (openTime: number) => Promise<number | null>;
-  onIntervalChange?: (interval: BacktestInterval, focusAt: number) => Promise<number | null>;
+  onIntervalChange?: (interval: ChartInterval, focusAt: number) => Promise<number | null>;
   loadingOlder?: boolean;
   historyError?: string | null;
 }
@@ -125,7 +125,7 @@ function ChartSvg({
   onViewTime: (openTime: number) => void;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const gestureRef = useRef<{ pointerId: number; startX: number; startY: number; moved: boolean; selection: CrosshairSelection | null } | null>(null);
+  const gestureRef = useRef<{ pointerId: number; startX: number; startY: number; scrollLeft: number; moved: boolean; selection: CrosshairSelection | null } | null>(null);
   const previousViewRef = useRef<{ firstAt: number | undefined; step: number; focusRequest: FocusRequest | null } | null>(null);
   const requestedBeforeRef = useRef<number | null>(null);
   const scrollFrameRef = useRef<number | null>(null);
@@ -155,6 +155,7 @@ function ChartSvg({
   const plotBottomPadding = 6;
   const priceHeight = plotHeight - plotPadding - plotBottomPadding;
   const step = width / Math.max(chart.candles.length, 1);
+  const canvasWidth = width + Math.max(0, (viewport.width - step) / 2);
   const rangeStart = viewport.width > 0
     ? Math.max(0, Math.floor(viewport.left / step))
     : Math.max(0, (entryCandleIndex(chart) ?? 0) - 20);
@@ -203,7 +204,8 @@ function ChartSvg({
         ? entryCandleIndex(chart)
         : chart.candles.findIndex(candle => candle.openTime === focusRequest.openTime);
       if (focusIndex !== null && focusIndex >= 0) {
-        host.scrollLeft = Math.max(0, (focusIndex + 0.5) * step - host.clientWidth / 2);
+        const focusLeft = (focusIndex + 0.5) * step - host.clientWidth / 2;
+        host.scrollLeft = Math.max(0, Math.min(focusLeft, width - host.clientWidth));
         completedFocus = focusRequest;
       }
     } else if (previous.firstAt !== chart.candles[0]?.openTime) {
@@ -215,7 +217,7 @@ function ChartSvg({
     previousViewRef.current = { firstAt: chart.candles[0]?.openTime, step, focusRequest: completedFocus };
     syncViewport();
     reportViewTime();
-  }, [chart, step, focusRequest, syncViewport, zoom, onViewTime]);
+  }, [chart, step, width, focusRequest, syncViewport, zoom, onViewTime]);
   useLayoutEffect(() => {
     const host = scrollRef.current;
     if (!host) return undefined;
@@ -265,9 +267,10 @@ function ChartSvg({
     if (rect.width <= 0 || rect.height <= 0) return;
     const anchorIndex = origin?.selection ? chart.candles.findIndex(candle => candle.openTime === origin.selection!.openTime) : -1;
     const x = anchorIndex >= 0 && origin
-      ? xFor(anchorIndex) + (event.clientX - origin.startX) / rect.width * width
-      : (event.clientX - rect.left) / rect.width * width;
+      ? xFor(anchorIndex) + (event.clientX - origin.startX) / rect.width * canvasWidth
+      : (event.clientX - rect.left) / rect.width * canvasWidth;
     const boundedX = Math.max(viewport.left, Math.min(viewport.left + viewport.width - 1, x));
+    if (!origin && boundedX >= width) return;
     const index = Math.max(0, Math.min(chart.candles.length - 1, Math.floor(boundedX / step)));
     const candle = chart.candles[index];
     if (!candle) return;
@@ -311,8 +314,8 @@ function ChartSvg({
         className="chart-svg"
         role="img"
         aria-label={chart.market ? '종목 캔들 차트' : '백테스트 캔들 차트'}
-        viewBox={`0 0 ${width} ${height}`}
-        width={width}
+        viewBox={`0 0 ${canvasWidth} ${height}`}
+        width={canvasWidth}
         height={height}
         data-candle-count={chart.candles.length}
         onPointerDown={(event) => {
@@ -335,11 +338,11 @@ function ChartSvg({
             return;
           }
           if (!event.isPrimary || pointersRef.current.size !== 1) return;
-          gestureRef.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, moved: false, selection };
+          gestureRef.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, scrollLeft: scrollRef.current?.scrollLeft ?? 0, moved: false, selection };
           if (selection !== null) {
             event.preventDefault();
             event.currentTarget.setPointerCapture(event.pointerId);
-          }
+          } else if (event.pointerType === 'mouse') event.currentTarget.setPointerCapture(event.pointerId);
         }}
         onPointerUp={(event) => {
           const gesture = gestureRef.current;
@@ -373,13 +376,17 @@ function ChartSvg({
           const gesture = gestureRef.current;
           if (!gesture || gesture.pointerId !== event.pointerId) return;
           if (Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY) > 6) gesture.moved = true;
-          if (gesture.selection && gesture.moved) selectPointer(event, gesture);
+          if (!gesture.moved) return;
+          if (gesture.selection) selectPointer(event, gesture);
+          else if (event.pointerType === 'mouse' && scrollRef.current) {
+            scrollRef.current.scrollLeft = gesture.scrollLeft + gesture.startX - event.clientX;
+          }
         }}
       >
-        <defs><clipPath id={plotClipId}><rect x="0" y="0" width={width} height={plotHeight} /></clipPath></defs>
-        <rect width={width} height={height} fill="#202D42" rx="10" />
+        <defs><clipPath id={plotClipId}><rect x="0" y="0" width={canvasWidth} height={plotHeight} /></clipPath></defs>
+        <rect width={canvasWidth} height={height} fill="#202D42" rx="10" />
         {[0, 1, 2, 3, 4].map((index) => (
-          <line key={`grid-${index}`} x1="0" x2={width} y1={(plotHeight / 4) * index} y2={(plotHeight / 4) * index} stroke="#34435B" strokeWidth="1" />
+          <line key={`grid-${index}`} x1="0" x2={canvasWidth} y1={(plotHeight / 4) * index} y2={(plotHeight / 4) * index} stroke="#34435B" strokeWidth="1" />
         ))}
         <g clipPath={`url(#${plotClipId})`}>
         {chart.envelope ? (['upper', 'center', 'lower'] as const).map(key => <polyline key={`envelope-${key}`} className={`envelope-band envelope-${key}`}
@@ -421,20 +428,20 @@ function ChartSvg({
           const y = yFor(priceLine.price);
           if (!Number.isFinite(y) || y < 0 || y > plotHeight) return null;
           const style = priceLine.kind === 'EXIT' && chart.exitReason === 'SL' ? lineStyles.SL : lineStyles[priceLine.kind];
-          return <line key={`${priceLine.kind}-${priceLine.price}`} x1="0" x2={width} y1={y} y2={y} stroke={style.color} strokeWidth="1.4" strokeDasharray="4 5" />;
+          return <line key={`${priceLine.kind}-${priceLine.price}`} x1="0" x2={canvasWidth} y1={y} y2={y} stroke={style.color} strokeWidth="1.4" strokeDasharray="4 5" />;
         })}
         {chart.priceLines.filter(priceLine => priceLine.kind === 'TRAILING_SL').map((priceLine) => {
           const y = yFor(priceLine.price);
           if (!Number.isFinite(y) || y < 0 || y > plotHeight) return null;
           const color = 'hsl(' + (260 + Math.min(priceLine.stage ?? 1, 8) * 12) + ' 80% 72%)';
-          return <line key={'solid-trail-' + (priceLine.stage ?? '') + '-' + priceLine.price} x1="0" x2={width} y1={y} y2={y} stroke={color} strokeWidth="1.8">
+          return <line key={'solid-trail-' + (priceLine.stage ?? '') + '-' + priceLine.price} x1="0" x2={canvasWidth} y1={y} y2={y} stroke={color} strokeWidth="1.8">
             <title>{'트레일링 SL +' + (priceLine.stage ?? 0) + 'ATR · ' + formatPrice(priceLine.price)}</title>
           </line>;
         })}
         {chart.priceLines.filter(priceLine => priceLine.kind === 'TRAILING_REACHED').map((priceLine) => {
           const y = yFor(priceLine.price);
           if (!Number.isFinite(y) || y < 0 || y > plotHeight) return null;
-          return <line key={'reached-atr-' + (priceLine.stage ?? '') + '-' + priceLine.price} x1="0" x2={width} y1={y} y2={y} stroke="#F2C66D" strokeWidth="1.4" strokeDasharray="2 3">
+          return <line key={'reached-atr-' + (priceLine.stage ?? '') + '-' + priceLine.price} x1="0" x2={canvasWidth} y1={y} y2={y} stroke="#F2C66D" strokeWidth="1.4" strokeDasharray="2 3">
             <title>{'도달 +' + (priceLine.stage ?? 0) + 'ATR · ' + formatPrice(priceLine.price)}</title>
           </line>;
         })}
@@ -470,7 +477,7 @@ function ChartSvg({
         {selectedIndex >= 0 && selection ? (
           <>
             <line className="crosshair-vertical" x1={xFor(selectedIndex)} x2={xFor(selectedIndex)} y1="0" y2={height} stroke="#FFFFFF" strokeWidth="1" strokeDasharray="3 5" />
-            <line className="crosshair-horizontal" x1="0" x2={width} y1={yFor(selection.price)} y2={yFor(selection.price)} stroke="#FFFFFF" strokeWidth="1" strokeDasharray="3 5" />
+            <line className="crosshair-horizontal" x1="0" x2={canvasWidth} y1={yFor(selection.price)} y2={yFor(selection.price)} stroke="#FFFFFF" strokeWidth="1" strokeDasharray="3 5" />
           </>
         ) : null}
       </svg>
@@ -496,7 +503,7 @@ export function ChartModal({ chart: sourceChart, onClose, onLoadOlder, onFocusCa
   const [selection, setSelection] = useState<CrosshairSelection | null>(null);
   const [focusRequest, setFocusRequest] = useState<FocusRequest>({ openTime: null, revision: 0 });
   const [focusing, setFocusing] = useState(false);
-  const [switching, setSwitching] = useState<BacktestInterval | null>(null);
+  const [switching, setSwitching] = useState<ChartInterval | null>(null);
   const [focusError, setFocusError] = useState<string | null>(null);
   const fills = useMemo(() => tradeChartFills(chart), [chart]);
   const chartWithExit = useMemo(() => {
@@ -524,7 +531,7 @@ export function ChartModal({ chart: sourceChart, onClose, onLoadOlder, onFocusCa
       setFocusing(false);
     }
   };
-  const changeInterval = async (interval: BacktestInterval): Promise<void> => {
+  const changeInterval = async (interval: ChartInterval): Promise<void> => {
     if (!onIntervalChange || interval === chart.interval || switching || focusing || loadingOlder) return;
     const focusAt = selection?.openTime ?? viewTimeRef.current ?? firstEntryTime(chart) ?? chart.candles[0]?.openTime;
     if (focusAt === undefined || focusAt === null) return;

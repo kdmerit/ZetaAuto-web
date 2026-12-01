@@ -430,13 +430,7 @@ export async function fetchBybitCandlesRange(
 }
 
 export function intervalSeconds(interval: CandleInterval): number {
-  return interval === '1m' ? 60 : interval === '15m'
-    ? 900
-    : interval === '1h'
-      ? 3600
-      : interval === '4h'
-        ? 14400
-        : 86400;
+  return { '1m': 60, '3m': 180, '15m': 900, '1h': 3_600, '4h': 14_400, '1d': 86_400 }[interval];
 }
 
 export function candleWindow(settings: BacktestSettings): {

@@ -3,10 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chartAtInterval, markerAtInterval, withChartExecutionTimes } from './chartIntervals';
 import { intervalSeconds } from './api';
 import { cacheCandles, openCacheDatabase, writeValue } from './database';
-import type { BacktestInterval, BacktestTrade, Candle, ChartData } from './types';
+import type { BacktestTrade, Candle, ChartData, ChartInterval } from './types';
 
 const opened = Date.UTC(2026, 3, 21, 12) / 1000;
-const intervals: BacktestInterval[] = ['15m', '1h', '4h', '1d'];
+const intervals: ChartInterval[] = ['3m', '15m', '1h', '4h', '1d'];
 const row = (at: number, seconds: number): Candle => ({ openTime: at, closeTime: at + seconds,
   open: 100, high: 103, low: 98, close: 101, volume: 20 });
 
@@ -34,7 +34,7 @@ function fixture(): { chart: ChartData; trade: BacktestTrade } {
   return { chart, trade };
 }
 
-async function seed(periods: BacktestInterval[] = intervals): Promise<void> {
+async function seed(periods: ChartInterval[] = intervals): Promise<void> {
   await writeValue('publicData', 'instruments:BTCUSDT', { expiresAt: Date.now() + 300000, data: [{ symbol: 'BTCUSDT', launchAt: 0 }] });
   for (const interval of periods) {
     const seconds = intervalSeconds(interval);
@@ -56,6 +56,7 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe('chart resolution without changing trade results', () => {
   it.each([
+    ['3m', opened + 3780, opened + 14220],
     ['15m', opened + 3600, opened + 13500],
     ['1h', opened + 3600, opened + 10800],
     ['4h', opened, opened],
@@ -73,7 +74,9 @@ describe('chart resolution without changing trade results', () => {
     const { chart, trade } = fixture();
     const source = withChartExecutionTimes(chart, trade);
     const fifteen = await chartAtInterval(source, '15m');
-    const daily = await chartAtInterval(fifteen, '1d');
+    const three = await chartAtInterval(fifteen, '3m');
+    expect(three.candles.every(candle => candle.closeTime - candle.openTime === 180)).toBe(true);
+    const daily = await chartAtInterval(three, '1d');
     const back = await chartAtInterval(daily, '15m');
     expect(back.executions).toEqual(fifteen.executions);
     expect(back.priceLines).toEqual([...chart.priceLines, { kind: 'EXIT', price: trade.exitPrice }]);
